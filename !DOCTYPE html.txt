@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Camperplaats Boekingen</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.0.2/dist/tesseract.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: sans-serif; margin: 20px; }
+    input, select, button { margin: 5px 0; width: 100%; padding: 5px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ccc; padding: 5px; text-align: left; }
+    h2 { margin-top: 30px; }
+  </style>
+</head>
+<body>
+
+<h2>Nieuwe Boekingen</h2>
+<input type="file" id="imageInput" accept="image/*">
+
+<form id="bookingForm">
+  <input type="date" id="date" placeholder="Datum">
+  <input type="text" id="name" placeholder="Naam">
+  <input type="text" id="address" placeholder="Adres">
+  <input type="text" id="phone" placeholder="Telefoon">
+  <input type="text" id="license" placeholder="Kenteken">
+  <input type="number" id="persons" placeholder="Aantal personen">
+  <input type="number" id="nights" placeholder="Aantal nachten">
+  <label>
+    Stroom
+    <input type="checkbox" id="power">
+  </label>
+  <p>Prijs: €<span id="price">0</span></p>
+  <button type="button" onclick="saveBooking()">Opslaan</button>
+</form>
+
+<h2>Boekingen</h2>
+<table id="bookingTable">
+  <thead>
+    <tr>
+      <th>Datum</th><th>Naam</th><th>Adres</th><th>Telefoon</th><th>Kenteken</th><th>Personen</th><th>Nachten</th><th>Stroom</th><th>Prijs</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+<button onclick="exportExcel()">Export naar Excel</button>
+
+<script>
+let bookings = [];
+let seasonPrice = 20; // voorbeeldprijs per nacht
+let powerPrice = 5;   // stroomprijs
+
+// OCR upload en automatische veld invulling
+document.getElementById('imageInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  const { data: { text } } = await Tesseract.recognize(file, 'eng');
+  console.log("OCR tekst:", text);
+
+  // simpele parsing voorbeelden (pas aan voor je enveloppes)
+  const dateMatch = text.match(/\b\d{4}-\d{2}-\d{2}\b/); // yyyy-mm-dd
+  const phoneMatch = text.match(/(\+?\d[\d\s\-]{7,}\d)/);
+  const licenseMatch = text.match(/\b[A-Z]{2}-\d{2}-[A-Z]{2}\b/i);
+  const nightsMatch = text.match(/\b\d+\s*(nacht|nachten)?\b/i);
+  const personsMatch = text.match(/\b\d+\s*(persoon|personen)?\b/i);
+  const powerMatch = text.match(/\b(ja|nee)\b/i);
+
+  if(dateMatch) document.getElementById('date').value = dateMatch[0];
+  if(phoneMatch) document.getElementById('phone').value = phoneMatch[0];
+  if(licenseMatch) document.getElementById('license').value = licenseMatch[0];
+  if(nightsMatch) document.getElementById('nights').value = parseInt(nightsMatch[0]);
+  if(personsMatch) document.getElementById('persons').value = parseInt(personsMatch[0]);
+  if(powerMatch) document.getElementById('power').checked = (powerMatch[0].toLowerCase() === 'ja');
+
+  // prijs automatisch berekenen
+  document.getElementById('price').innerText = calculatePrice();
+});
+
+// Prijs berekening
+function calculatePrice() {
+  const nights = parseInt(document.getElementById('nights').value) || 0;
+  const power = document.getElementById('power').checked;
+  return nights * seasonPrice + (power ? powerPrice : 0);
+}
+
+// Boeking opslaan
+function saveBooking() {
+  const booking = {
+    date: document.getElementById('date').value,
+    name: document.getElementById('name').value,
+    address: document.getElementById('address').value,
+    phone: document.getElementById('phone').value,
+    license: document.getElementById('license').value,
+    persons: document.getElementById('persons').value,
+    nights: document.getElementById('nights').value,
+    power: document.getElementById('power').checked ? "Ja" : "Nee",
+    price: calculatePrice()
+  };
+  bookings.push(booking);
+  document.getElementById('price').innerText = booking.price;
+  updateTable();
+}
+
+// Tabel updaten
+function updateTable() {
+  const tbody = document.querySelector('#bookingTable tbody');
+  tbody.innerHTML = '';
+  bookings.forEach(b => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${b.date}</td><td>${b.name}</td><td>${b.address}</td><td>${b.phone}</td><td>${b.license}</td><td>${b.persons}</td><td>${b.nights}</td><td>${b.power}</td><td>${b.price}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// Excel export
+function exportExcel() {
+  const ws = XLSX.utils.json_to_sheet(bookings);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Boekingen");
+  XLSX.writeFile(wb, "boekingen.xlsx");
+}
+</script>
+
+</body>
+</html>
